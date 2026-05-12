@@ -1,0 +1,176 @@
+A4
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.metrics import (
+    mean_squared_error,
+    mean_absolute_error,
+    r2_score
+)
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import (
+    SimpleRNN,
+    Dense,
+    Dropout
+)
+
+df = pd.read_csv(
+    "google_stock_price_train.csv",
+    thousands=','
+)
+
+print(df.head())
+
+df['Date'] = pd.to_datetime(df['Date'])
+
+df.plot(
+    x='Date',
+    y=['Open', 'High', 'Low', 'Close'],
+    figsize=(12,6),
+    title='Google Stock Prices'
+)
+
+plt.xlabel("Date")
+plt.ylabel("Price")
+
+plt.grid(True)
+plt.show()
+
+data = df.drop("Date", axis=1)
+
+scaler = MinMaxScaler()
+
+scaled_data = scaler.fit_transform(data)
+
+def create_sequences(data, seq_len=10):
+
+    X = []
+    y = []
+
+    for i in range(seq_len, len(data)):
+
+        X.append(data[i-seq_len:i])
+
+        # Predict Close Price
+        y.append(data[i, 3])
+
+    return np.array(X), np.array(y)
+
+X, y = create_sequences(scaled_data)
+
+split = int(len(X) * 0.8)
+
+X_train = X[:split]
+X_test = X[split:]
+
+y_train = y[:split]
+y_test = y[split:]
+
+model = Sequential()
+
+# RNN Layer 1
+model.add(SimpleRNN(
+    64,
+    return_sequences=True,
+    input_shape=(X_train.shape[1], X_train.shape[2])
+))
+
+model.add(Dropout(0.2))
+
+# RNN Layer 2
+model.add(SimpleRNN(64))
+
+model.add(Dropout(0.2))
+
+# Output Layer
+model.add(Dense(1))
+
+model.compile(
+    optimizer='adam',
+    loss='mean_squared_error'
+)
+
+model.summary()
+
+history = model.fit(
+    X_train,
+    y_train,
+    epochs=100,
+    batch_size=16,
+    validation_data=(X_test, y_test)
+)
+
+y_pred = model.predict(X_test)
+
+close_scaler = MinMaxScaler()
+
+close_scaler.min_ = scaler.min_[3:4]
+close_scaler.scale_ = scaler.scale_[3:4]
+
+predicted_values = close_scaler.inverse_transform(y_pred)
+
+actual_values = close_scaler.inverse_transform(
+    y_test.reshape(-1,1)
+)
+
+plt.figure(figsize=(12,6))
+
+plt.plot(
+    actual_values,
+    label='Actual Price'
+)
+
+plt.plot(
+    predicted_values,
+    label='Predicted Price'
+)
+
+plt.title("Google Stock Price Prediction")
+plt.xlabel("Time")
+plt.ylabel("Close Price")
+
+plt.legend()
+plt.show()
+
+rmse = np.sqrt(
+    mean_squared_error(
+        actual_values,
+        predicted_values
+    )
+)
+
+mae = mean_absolute_error(
+    actual_values,
+    predicted_values
+)
+
+r2 = r2_score(
+    actual_values,
+    predicted_values
+)
+
+print("RMSE:", rmse)
+print("MAE:", mae)
+print("R2 Score:", r2)
+
+plt.plot(
+    history.history['loss'],
+    label='Training Loss'
+)
+
+plt.plot(
+    history.history['val_loss'],
+    label='Validation Loss'
+)
+
+plt.xlabel("Epochs")
+plt.ylabel("Loss")
+
+plt.title("Training vs Validation Loss")
+
+plt.legend()
+plt.show()
